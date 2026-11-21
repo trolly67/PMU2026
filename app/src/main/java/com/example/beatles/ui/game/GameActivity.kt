@@ -2,119 +2,86 @@ package com.example.beatles.ui.game
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.PopupMenu
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import com.example.beatles.data.repository.GameSettingsRepository
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.beatles.MainActivity
 import com.example.beatles.R
-import com.example.beatles.data.local.AppDatabase
-import com.example.beatles.data.local.GameSessionEntity
+import com.example.beatles.data.repository.GameSettingsRepository
 import com.example.beatles.databinding.ActivityGameBinding
-import com.example.beatles.data.repository.GoldRateRepositoryProvider
-import kotlinx.coroutines.Dispatchers
+import com.example.beatles.domain.GameUiState
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.viewModel
+import org.koin.core.parameter.parametersOf
 
 class GameActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityGameBinding
-    private var playerId: Long = -1L
-    private var roundStartMs: Long = 0L
+    private val settingsRepo: GameSettingsRepository by inject()
+
+    private val vm: GameViewModel by viewModel {
+        parametersOf(intent.getLongExtra(EXTRA_PLAYER_ID, -1L))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityGameBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        playerId = intent.getLongExtra("player_id", -1L)
-        roundStartMs = System.currentTimeMillis()
-
-        binding.gameView.onScoreChanged = { score ->
-            binding.scoreText.text = getString(R.string.score_format, score)
+        binding.gameView.listener = object : GameView.Listener {
+            override fun onTouchAt(logicalX: Float, logicalY: Float) =
+                vm.onTouch(logicalX, logicalY)
         }
 
-        binding.gameView.onTimerChanged = { seconds ->
-            binding.timerText.text = getString(R.string.timer_format, seconds)
-        }
-
-        binding.gameView.onGameOver = { score, hits, misses ->
-            saveGameSession(score, hits, misses)
-            showGameOver(score, hits, misses)
-        }
-
-        binding.restartButton.setOnClickListener {
-            restartGame()
-        }
-
-        binding.menuButton.setOnClickListener { view ->
-            val popup = PopupMenu(this, view)
-            popup.menuInflater.inflate(R.menu.game_menu, popup.menu)
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    R.id.menu_settings -> openMainTab(3)
-                    R.id.menu_authors -> openMainTab(2)
-                    R.id.menu_rules -> openMainTab(1)
-                    R.id.menu_records -> openMainTab(4)
-                    else -> return@setOnMenuItemClickListener false
-                }
-                true
-            }
-            popup.show()
-        }
-
-        binding.gameView.applySettings(
-            speed = GameSettingsRepository.getSpeed(this),
-            maxBugs = GameSettingsRepository.getMaxBugs(this),
-            roundDurationSec = GameSettingsRepository.getRoundDuration(this),
-            bonusIntervalSec = GameSettingsRepository.getBonusInterval(this)
-        )
+        binding.restartButton.setOnClickListener { vm.restart() }
+        binding.menuButton.setOnClickListener { showMenu(it) }
 
         lifecycleScope.launch {
-            GoldRateRepositoryProvider.get(this@GameActivity)
-                .observeRate()
-                .collect { rate ->
-                    binding.gameView.setGoldPriceProvider { rate?.priceRubPerGram }
-                }
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { vm.state.collect(::renderState) }
+                launch { vm.bugs.collect { binding.gameView.render(it, vm.bonus.value) } }
+                launch { vm.bonus.collect { binding.gameView.render(vm.bugs.value, it) } }
+            }
         }
     }
 
-    private fun saveGameSession(score: Int, hits: Int, misses: Int) {
-        if (playerId <= 0L) return
-
-        val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt()
-        val playedDifficulty = GameSettingsRepository.getPresetIndex(this)
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            AppDatabase.get(this@GameActivity).gameSessionDao().insert(
-                GameSessionEntity(
-                    playerId = playerId,
-                    score = score,
-                    hits = hits,
-                    misses = misses,
-                    durationSeconds = durationSec,
-                    difficulty = playedDifficulty,
-                    finishedAtEpochMillis = System.currentTimeMillis()
-                )
-            )
+    private fun renderState(s: GameUiState) {
+        when (s) {
+            is GameUiState.Playing -> {
+                binding.scoreText.text = getString(R.string.score_format, s.score)
+                binding.timerText.text = getString(R.string.timer_format, s.timeLeftSec)
+                binding.gameOverLayout.visibility = android.view.View.GONE
+            }
+            is GameUiState.GameOver -> {
+                binding.finalScoreText.text = getString(R.string.final_score_format, s.score)
+                binding.finalHitsText.text = getString(R.string.final_hits_format, s.hits)
+                binding.finalMissesText.text = getString(R.string.final_misses_format, s.misses)
+                binding.finalAccuracyText.text = getString(R.string.final_accuracy_format, s.accuracy)
+                binding.gameOverLayout.visibility = android.view.View.VISIBLE
+            }
+            GameUiState.Loading -> Unit
+            is GameUiState.Error -> Unit
         }
     }
 
-    private fun showGameOver(score: Int, hits: Int, misses: Int) {
-        val total = hits + misses
-        val accuracy = if (total > 0) (hits * 100 / total) else 0
-
-        binding.finalScoreText.text = getString(R.string.final_score_format, score)
-        binding.finalHitsText.text = getString(R.string.final_hits_format, hits)
-        binding.finalMissesText.text = getString(R.string.final_misses_format, misses)
-        binding.finalAccuracyText.text = getString(R.string.final_accuracy_format, accuracy)
-
-        binding.gameOverLayout.visibility = View.VISIBLE
-    }
-
-    private fun restartGame() {
-        binding.gameOverLayout.visibility = View.GONE
-        recreate()
+    private fun showMenu(view: android.view.View) {
+        val popup = PopupMenu(this, view)
+        popup.menuInflater.inflate(R.menu.game_menu, popup.menu)
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.menu_settings -> openMainTab(3)
+                R.id.menu_authors -> openMainTab(2)
+                R.id.menu_rules -> openMainTab(1)
+                R.id.menu_records -> openMainTab(4)
+                else -> return@setOnMenuItemClickListener false
+            }
+            true
+        }
+        popup.show()
     }
 
     private fun openMainTab(position: Int) {
@@ -123,5 +90,9 @@ class GameActivity : AppCompatActivity() {
         intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         startActivity(intent)
         finish()
+    }
+
+    companion object {
+        const val EXTRA_PLAYER_ID = "player_id"
     }
 }
