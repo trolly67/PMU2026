@@ -2,62 +2,58 @@ package com.example.beatles.data.repository
 
 import android.content.Context
 import com.example.beatles.domain.DifficultyPreset
+import com.example.beatles.domain.SettingsSnapshot
 
-object GameSettingsRepository {
+class GameSettingsRepository(private val context: Context) {
 
-    private const val PREFS_NAME = "game_settings"
-
-    private const val KEY_SPEED = "speed"
-    private const val KEY_MAX_BUGS = "max_bugs"
-    private const val KEY_BONUS_INTERVAL = "bonus_interval"
-    private const val KEY_ROUND_DURATION = "round_duration"
-    private const val KEY_PRESET_INDEX = "preset_index"
-    private const val KEY_CURRENT_PLAYER_ID = "current_player_id"
-
-    const val DEFAULT_PRESET_INDEX = 1
-    const val DEFAULT_SPEED = 2
-    const val DEFAULT_MAX_BUGS = 5
-    const val DEFAULT_BONUS_INTERVAL = 15
-    const val DEFAULT_ROUND_DURATION = 3
-
-    fun getCurrentPlayerId(context: Context): Long =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_CURRENT_PLAYER_ID, -1L)
-
-    fun setCurrentPlayerId(context: Context, id: Long) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putLong(KEY_CURRENT_PLAYER_ID, id).apply()
+    fun snapshot(): SettingsSnapshot {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return SettingsSnapshot(
+            presetIndex = p.getInt(KEY_PRESET, DEFAULT_PRESET),
+            speed = p.getInt(KEY_SPEED, DEFAULT_SPEED),
+            maxBugs = p.getInt(KEY_MAX_BUGS, DEFAULT_MAX_BUGS),
+            bonusIntervalSec = p.getInt(KEY_BONUS, DEFAULT_BONUS),
+            roundDurationMin = p.getInt(KEY_DURATION, DEFAULT_DURATION)
+        )
     }
 
-    fun getPresetIndex(context: Context): Int =
-        getInt(context, KEY_PRESET_INDEX, DEFAULT_PRESET_INDEX)
-
-    fun setPresetIndex(context: Context, index: Int) {
-        setInt(context, KEY_PRESET_INDEX, index)
-        if (index != 5) {
+    fun setPreset(index: Int) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        p.putInt(KEY_PRESET, index)
+        if (index != DifficultyPreset.CUSTOM.ordinal) {
             val preset = DifficultyPreset.fromIndex(index)
-            setInt(context, KEY_SPEED, preset.speed)
-            setInt(context, KEY_MAX_BUGS, preset.maxBugs)
-            setInt(context, KEY_ROUND_DURATION, preset.roundDuration)
+            p.putInt(KEY_SPEED, preset.speed)
+            p.putInt(KEY_MAX_BUGS, preset.maxBugs)
+            p.putInt(KEY_DURATION, preset.roundDuration)
         }
+        p.apply()
     }
 
-    fun getSpeed(context: Context): Int = getInt(context, KEY_SPEED, DEFAULT_SPEED)
-    fun setSpeed(context: Context, value: Int) = setInt(context, KEY_SPEED, value)
+    fun setSpeed(v: Int) = put(KEY_SPEED, v)
+    fun setMaxBugs(v: Int) = put(KEY_MAX_BUGS, v)
+    fun setBonusInterval(v: Int) = put(KEY_BONUS, v)
+    fun setRoundDuration(v: Int) = put(KEY_DURATION, v)
 
-    fun getMaxBugs(context: Context): Int = getInt(context, KEY_MAX_BUGS, DEFAULT_MAX_BUGS)
-    fun setMaxBugs(context: Context, value: Int) = setInt(context, KEY_MAX_BUGS, value)
+    var currentPlayerId: Long
+        get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_PLAYER_ID, -1L)
+        set(value) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(KEY_PLAYER_ID, value).apply()
 
-    fun getBonusInterval(context: Context): Int = getInt(context, KEY_BONUS_INTERVAL, DEFAULT_BONUS_INTERVAL)
-    fun setBonusInterval(context: Context, value: Int) = setInt(context, KEY_BONUS_INTERVAL, value)
+    private fun put(k: String, v: Int) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(k, v).apply()
 
-    fun getRoundDuration(context: Context): Int = getInt(context, KEY_ROUND_DURATION, DEFAULT_ROUND_DURATION)
-    fun setRoundDuration(context: Context, value: Int) = setInt(context, KEY_ROUND_DURATION, value)
-
-    private fun getInt(context: Context, key: String, default: Int): Int =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(key, default)
-
-    private fun setInt(context: Context, key: String, value: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putInt(key, value).apply()
+    private companion object {
+        const val PREFS = "game_settings"
+        const val KEY_SPEED = "speed"
+        const val KEY_MAX_BUGS = "max_bugs"
+        const val KEY_BONUS = "bonus_interval"
+        const val KEY_DURATION = "round_duration"
+        const val KEY_PRESET = "preset_index"
+        const val KEY_PLAYER_ID = "current_player_id"
+        const val DEFAULT_PRESET = 1
+        const val DEFAULT_SPEED = 2
+        const val DEFAULT_MAX_BUGS = 5
+        const val DEFAULT_BONUS = 15
+        const val DEFAULT_DURATION = 3
     }
 }

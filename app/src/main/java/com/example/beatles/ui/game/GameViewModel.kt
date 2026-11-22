@@ -32,6 +32,13 @@ class GameViewModel(
     private val _bonus = MutableStateFlow<Bonus?>(null)
     val bonus: StateFlow<Bonus?> = _bonus.asStateFlow()
 
+    private val _bonusActivated = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _bonusEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val bonusEnded: SharedFlow<Unit> = _bonusEnded.asSharedFlow()
+
+    private var wasTiltActive = false
+    val bonusActivated: SharedFlow<Unit> = _bonusActivated.asSharedFlow()
+
     private var engine: GameEngine? = null
     private var tickJob: Job? = null
     private var scoreJob: Job? = null
@@ -57,22 +64,12 @@ class GameViewModel(
         val savedMisses = savedState.get<Int>(KEY_MISSES) ?: 0
         roundStartMs = savedState.get<Long>(KEY_ROUND_START) ?: System.currentTimeMillis()
 
-        engine!!.start(savedTime)
-        restoreScoreInto(engine!!, savedScore, savedHits, savedMisses)
+        engine!!.start(savedTime, savedScore, savedHits, savedMisses)
         savedState[KEY_PLAYER_ID] = playerId
 
         _state.value = GameUiState.Playing(savedScore, savedHits, savedMisses, (savedTime / 1000).toInt())
         observeGold()
         startTicking()
-    }
-
-    private fun restoreScoreInto(e: GameEngine, s: Int, h: Int, m: Int) {
-        val f = GameEngine::class.java.getDeclaredField("score").apply { isAccessible = true }
-        f.setInt(e, s)
-        val fh = GameEngine::class.java.getDeclaredField("hits").apply { isAccessible = true }
-        fh.setInt(e, h)
-        val fm = GameEngine::class.java.getDeclaredField("misses").apply { isAccessible = true }
-        fm.setInt(e, m)
     }
 
     private fun observeGold() {
@@ -85,6 +82,7 @@ class GameViewModel(
         tickJob?.cancel()
         tickJob = viewModelScope.launch {
             var last = System.nanoTime()
+            var lastSec = -1
             while (true) {
                 delay(FRAME_MS)
                 val now = System.nanoTime()
@@ -92,28 +90,50 @@ class GameViewModel(
                 last = now
                 val e = engine ?: break
                 if (_state.value is GameUiState.GameOver) break
+
                 val t = e.tick(dt)
+
+                if (wasTiltActive && !t.isTiltModeActive) {
+                    endBonusEffect()
+                }
+                wasTiltActive = t.isTiltModeActive
+
                 _bugs.value = e.snapshotBugs()
                 _bonus.value = e.bonus
+
                 savedState[KEY_TIME_LEFT] = t.timeLeftMs
                 savedState[KEY_SCORE] = t.score
                 savedState[KEY_HITS] = t.hits
                 savedState[KEY_MISSES] = t.misses
+
                 if (t.timeLeftMs <= 0L) {
+                    endBonusEffect()
                     finishGame(t.score, t.hits, t.misses)
                 } else {
-                    _state.value = GameUiState.Playing(
-                        t.score, t.hits, t.misses, (t.timeLeftMs / 1000).toInt()
-                    )
+                    val sec = (t.timeLeftMs / 1000).toInt()
+                    val current = _state.value
+                    if (sec != lastSec || current !is GameUiState.Playing ||
+                        current.score != t.score || current.hits != t.hits || current.misses != t.misses) {
+                        lastSec = sec
+                        _state.value = GameUiState.Playing(t.score, t.hits, t.misses, sec)
+                    }
                 }
             }
         }
     }
-
+    fun onTiltChanged(x: Float, y: Float) {
+        engine?.setTilt(x, y)
+    }
     fun onTouch(logicalX: Float, logicalY: Float) {
         val e = engine ?: return
         if (_state.value is GameUiState.GameOver) return
-        e.onTouch(logicalX, logicalY) { goldPrice }
+
+        val activated = e.onTouch(logicalX, logicalY) { goldPrice }
+        if (activated) {
+            e.activateTiltMode()
+            viewModelScope.launch { _bonusActivated.emit(Unit) }
+        }
+
         _bugs.value = e.snapshotBugs()
         _bonus.value = e.bonus
     }
@@ -123,6 +143,7 @@ class GameViewModel(
         val total = hits + misses
         val accuracy = if (total > 0) hits * 100 / total else 0
         _state.value = GameUiState.GameOver(score, hits, misses, accuracy)
+
         val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt()
         val difficulty = settingsRepo.snapshot().presetIndex
         viewModelScope.launch {
@@ -130,7 +151,14 @@ class GameViewModel(
         }
     }
 
+    private fun endBonusEffect() {
+        if (!wasTiltActive) return
+        wasTiltActive = false
+        _bonusEnded.tryEmit(Unit)
+    }
+
     fun restart() {
+        endBonusEffect()
         savedState[KEY_SCORE] = 0
         savedState[KEY_HITS] = 0
         savedState[KEY_MISSES] = 0

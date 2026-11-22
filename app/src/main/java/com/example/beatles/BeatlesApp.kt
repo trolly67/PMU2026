@@ -2,10 +2,11 @@ package com.example.beatles
 
 import android.app.Application
 import com.example.beatles.sync.GoldRateSyncWorker
+import com.example.beatles.di.appModule
+import com.example.beatles.di.viewModelModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
-import org.koin.dsl.module
 
 class BeatlesApp : Application() {
     override fun onCreate() {
@@ -14,7 +15,7 @@ class BeatlesApp : Application() {
         startKoin {
             androidLogger()
             androidContext(this@BeatlesApp)
-            modules(emptyList())
+            modules(listOf(appModule, viewModelModule))
         }
 
         GoldRateSyncWorker.schedulePeriodic(this)

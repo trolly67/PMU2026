@@ -59,7 +59,7 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     implementation(libs.koin.android)
-    implementation(libs.koin.androidx.workmanager)
+
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

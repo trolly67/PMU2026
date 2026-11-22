@@ -3,26 +3,21 @@ package com.example.beatles.ui.game
 import android.content.Intent
 import android.os.Bundle
 import android.widget.PopupMenu
-import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.beatles.MainActivity
 import com.example.beatles.R
-import com.example.beatles.data.repository.GameSettingsRepository
 import com.example.beatles.databinding.ActivityGameBinding
 import com.example.beatles.domain.GameUiState
 import kotlinx.coroutines.launch
-import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
 
 class GameActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityGameBinding
-    private val settingsRepo: GameSettingsRepository by inject()
-
     private val vm: GameViewModel by viewModel {
         parametersOf(intent.getLongExtra(EXTRA_PLAYER_ID, -1L))
     }
@@ -33,8 +28,8 @@ class GameActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.gameView.listener = object : GameView.Listener {
-            override fun onTouchAt(logicalX: Float, logicalY: Float) =
-                vm.onTouch(logicalX, logicalY)
+            override fun onTouchAt(logicalX: Float, logicalY: Float) = vm.onTouch(logicalX, logicalY)
+            override fun onTiltChanged(x: Float, y: Float) = vm.onTiltChanged(x, y)
         }
 
         binding.restartButton.setOnClickListener { vm.restart() }
@@ -43,8 +38,34 @@ class GameActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { vm.state.collect(::renderState) }
-                launch { vm.bugs.collect { binding.gameView.render(it, vm.bonus.value) } }
-                launch { vm.bonus.collect { binding.gameView.render(vm.bugs.value, it) } }
+                launch {
+                    vm.bugs.collect { bugs ->
+                        binding.gameView.updateState(
+                            bugs,
+                            vm.bonus.value,
+                            vm.state.value is GameUiState.GameOver
+                        )
+                    }
+                }
+                launch {
+                    vm.bonus.collect { bonus ->
+                        binding.gameView.updateState(
+                            vm.bugs.value,
+                            bonus,
+                            vm.state.value is GameUiState.GameOver
+                        )
+                    }
+                }
+                launch {
+                    vm.bonusActivated.collect {
+                        binding.gameView.playBonusSound()
+                    }
+                }
+                launch {
+                    vm.bonusEnded.collect {
+                        binding.gameView.stopBonusSound()
+                    }
+                }
             }
         }
     }

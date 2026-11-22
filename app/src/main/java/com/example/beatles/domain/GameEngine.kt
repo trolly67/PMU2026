@@ -1,6 +1,8 @@
 package com.example.beatles.domain
 
 import kotlin.math.hypot
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 data class EngineConfig(
@@ -13,7 +15,8 @@ data class EngineTick(
     val score: Int,
     val hits: Int,
     val misses: Int,
-    val timeLeftMs: Long
+    val timeLeftMs: Long,
+    val isTiltModeActive: Boolean
 )
 
 class GameEngine(
@@ -38,21 +41,59 @@ class GameEngine(
     private var bonusElapsedMs = 0L
     private var goldenBugTimerMs = 0L
 
-    fun start(timeLeftMs: Long) {
+    private var tiltModeActive = false
+    private var tiltModeRemainingMs = 0L
+    private var tiltX = 0f
+    private var tiltY = 0f
+
+    fun start(timeLeftMs: Long, score: Int = 0, hits: Int = 0, misses: Int = 0) {
         this.timeLeftMs = timeLeftMs
+        this.score = score
+        this.hits = hits
+        this.misses = misses
         bugs.clear()
         repeat(config.maxBugs) { spawnBug() }
     }
 
+    fun setTilt(x: Float, y: Float) {
+        tiltX = x
+        tiltY = y
+    }
+
+    fun activateTiltMode() {
+        tiltModeActive = true
+        tiltModeRemainingMs = TILT_DURATION_MS
+    }
+
     fun tick(dtSec: Float): EngineTick {
         timeLeftMs = (timeLeftMs - (dtSec * 1000).toLong()).coerceAtLeast(0L)
+
+        if (tiltModeActive) {
+            tiltModeRemainingMs -= (dtSec * 1000).toLong()
+            if (tiltModeRemainingMs <= 0L) {
+                tiltModeActive = false
+                tiltModeRemainingMs = 0L
+                resetBugSpeeds()
+            }
+        }
+
         moveBugs(dtSec)
         tickBonus(dtSec)
         tickGoldenBug(dtSec)
-        return EngineTick(score, hits, misses, timeLeftMs)
+
+        return EngineTick(score, hits, misses, timeLeftMs, tiltModeActive)
     }
 
-    fun onTouch(logicalX: Float, logicalY: Float, goldPrice: () -> java.math.BigDecimal?) {
+    private fun resetBugSpeeds() {
+        for (bug in bugs) {
+            val baseSpeed = config.baseSpeed * bug.type.speedMultiplier
+            val angle = Math.atan2(bug.vy.toDouble(), bug.vx.toDouble())
+            bug.vx = cos(angle).toFloat() * baseSpeed
+            bug.vy = sin(angle).toFloat() * baseSpeed
+        }
+    }
+
+    fun onTouch(logicalX: Float, logicalY: Float, goldPrice: () -> java.math.BigDecimal?): Boolean {
         val b = bonus
         if (b != null &&
             logicalX in b.x..(b.x + b.size) &&
@@ -61,8 +102,9 @@ class GameEngine(
             bonus = null
             bonusElapsedMs = 0L
             score += BONUS_SCORE
-            return
+            return true
         }
+
         val hitBug = bugs.findLast {
             logicalX in it.x..(it.x + it.size) &&
                     logicalY in it.y..(it.y + it.size)
@@ -79,14 +121,28 @@ class GameEngine(
             score -= 5
             misses++
         }
+        return false
     }
 
     fun snapshotBugs(): List<Bug> = bugs.toList()
 
     private fun moveBugs(dt: Float) {
         for (bug in bugs) {
+            if (tiltModeActive) {
+                bug.vx -= tiltX * TILT_ACCEL * dt
+                bug.vy += tiltY * TILT_ACCEL * dt
+
+                val maxSpeed = config.baseSpeed * bug.type.speedMultiplier * TILT_MAX_MULT
+                val speed = hypot(bug.vx, bug.vy)
+                if (speed > maxSpeed) {
+                    bug.vx = bug.vx / speed * maxSpeed
+                    bug.vy = bug.vy / speed * maxSpeed
+                }
+            }
+
             bug.x += bug.vx * dt
             bug.y += bug.vy * dt
+
             if (bug.x < 0f) { bug.x = 0f; bug.vx = -bug.vx }
             if (bug.x + bug.size > 1f) { bug.x = 1f - bug.size; bug.vx = -bug.vx }
             if (bug.y < 0f) { bug.y = 0f; bug.vy = -bug.vy }
@@ -171,5 +227,9 @@ class GameEngine(
         private const val BONUS_SCORE = 100
         private const val GOLDEN_BUG_INTERVAL_MS = 20_000L
         private const val GOLDEN_BUG_SIZE = 0.10f
+
+        private const val TILT_DURATION_MS = 10_000L
+        private const val TILT_ACCEL = 1.5f
+        private const val TILT_MAX_MULT = 3f
     }
 }
