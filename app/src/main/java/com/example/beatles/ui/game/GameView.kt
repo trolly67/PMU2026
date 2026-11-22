@@ -44,12 +44,20 @@ class GameView @JvmOverloads constructor(
         .build()
     private var screamSoundId = 0
     private var screamStreamId = 0
+    private var screamLoaded = false
+    private var screamWanted = false
 
     private val paint = Paint()
     private val scaledBitmaps = mutableMapOf<Long, Bitmap>()
 
     init {
         holder.addCallback(this)
+        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status == 0 && sampleId == screamSoundId) {
+                screamLoaded = true
+                if (screamWanted) startScream()
+            }
+        }
         screamSoundId = soundPool.load(context, R.raw.bugs_scream, 1)
     }
 
@@ -60,12 +68,12 @@ class GameView @JvmOverloads constructor(
     }
 
     fun playBonusSound() {
-        if (screamSoundId == 0) return
-        stopScream()
-        screamStreamId = soundPool.play(screamSoundId, 1f, 1f, 1, -1, 1f)
+        screamWanted = true
+        if (screamLoaded) startScream()
     }
 
     fun stopBonusSound() {
+        screamWanted = false
         stopScream()
     }
 
@@ -144,6 +152,12 @@ class GameView @JvmOverloads constructor(
             return true
         }
         return super.onTouchEvent(event)
+    }
+
+    private fun startScream() {
+        if (!screamLoaded || !screamWanted) return
+        stopScream()
+        screamStreamId = soundPool.play(screamSoundId, 1f, 1f, 1, -1, 1f)
     }
 
     private fun stopScream() {

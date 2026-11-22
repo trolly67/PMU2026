@@ -41,7 +41,8 @@ class GameEngine(
     private var bonusElapsedMs = 0L
     private var goldenBugTimerMs = 0L
 
-    private var tiltModeActive = false
+    var isTiltModeActive: Boolean = false
+        private set
     private var tiltModeRemainingMs = 0L
     private var tiltX = 0f
     private var tiltY = 0f
@@ -61,17 +62,17 @@ class GameEngine(
     }
 
     fun activateTiltMode() {
-        tiltModeActive = true
+        isTiltModeActive = true
         tiltModeRemainingMs = TILT_DURATION_MS
     }
 
     fun tick(dtSec: Float): EngineTick {
         timeLeftMs = (timeLeftMs - (dtSec * 1000).toLong()).coerceAtLeast(0L)
 
-        if (tiltModeActive) {
+        if (isTiltModeActive) {
             tiltModeRemainingMs -= (dtSec * 1000).toLong()
             if (tiltModeRemainingMs <= 0L) {
-                tiltModeActive = false
+                isTiltModeActive = false
                 tiltModeRemainingMs = 0L
                 resetBugSpeeds()
             }
@@ -81,7 +82,7 @@ class GameEngine(
         tickBonus(dtSec)
         tickGoldenBug(dtSec)
 
-        return EngineTick(score, hits, misses, timeLeftMs, tiltModeActive)
+        return EngineTick(score, hits, misses, timeLeftMs, isTiltModeActive)
     }
 
     private fun resetBugSpeeds() {
@@ -128,7 +129,7 @@ class GameEngine(
 
     private fun moveBugs(dt: Float) {
         for (bug in bugs) {
-            if (tiltModeActive) {
+            if (isTiltModeActive) {
                 bug.vx -= tiltX * TILT_ACCEL * dt
                 bug.vy += tiltY * TILT_ACCEL * dt
 
@@ -159,8 +160,7 @@ class GameEngine(
                 bonus = Bonus(
                     x = random.nextFloat() * 0.85f,
                     y = random.nextFloat() * 0.85f,
-                    size = BONUS_SIZE,
-                    imageResId = 0
+                    size = BONUS_SIZE
                 )
             }
         } else {
@@ -191,8 +191,7 @@ class GameEngine(
             y = random.nextFloat() * 0.9f,
             vx = Math.cos(angle.toDouble()).toFloat() * speed,
             vy = Math.sin(angle.toDouble()).toFloat() * speed,
-            baseSize = 0.08f,
-            imageResId = 0
+            baseSize = 0.08f
         )
     }
 
@@ -206,7 +205,6 @@ class GameEngine(
             vx = Math.cos(angle.toDouble()).toFloat() * speed,
             vy = Math.sin(angle.toDouble()).toFloat() * speed,
             baseSize = GOLDEN_BUG_SIZE,
-            imageResId = 0,
             isGolden = true
         )
     }

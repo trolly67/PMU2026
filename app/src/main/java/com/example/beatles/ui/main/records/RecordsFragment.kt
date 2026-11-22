@@ -11,16 +11,18 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.beatles.domain.DifficultyPreset
 import com.example.beatles.R
-import com.example.beatles.data.local.AppDatabase
+import com.example.beatles.data.repository.GameSessionRepository
 import com.example.beatles.databinding.FragmentRecordsBinding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
+import org.koin.android.ext.android.inject
 
 class RecordsFragment : Fragment() {
 
     private var _binding: FragmentRecordsBinding? = null
     private val binding get() = _binding!!
+    private val sessionRepo: GameSessionRepository by inject()
     private lateinit var adapter: RecordsAdapter
 
     override fun onCreateView(
@@ -56,11 +58,10 @@ class RecordsFragment : Fragment() {
 
     private fun loadRecords(filterPosition: Int) {
         loadJob?.cancel()
-        val dao = AppDatabase.get(requireContext()).gameSessionDao()
         val flow = if (filterPosition == 0) {
-            dao.observeAllRecords()
+            sessionRepo.observeAll()
         } else {
-            dao.observeRecordsByDifficulty(filterPosition - 1)
+            sessionRepo.observeByDifficulty(filterPosition - 1)
         }
 
         loadJob = viewLifecycleOwner.lifecycleScope.launch {

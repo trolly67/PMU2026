@@ -11,6 +11,7 @@ import com.example.beatles.MainActivity
 import com.example.beatles.R
 import com.example.beatles.databinding.ActivityGameBinding
 import com.example.beatles.domain.GameUiState
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
@@ -66,6 +67,14 @@ class GameActivity : AppCompatActivity() {
                         binding.gameView.stopBonusSound()
                     }
                 }
+                launch {
+                    vm.onScreenVisible()
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        vm.onScreenHidden()
+                    }
+                }
             }
         }
     }
@@ -84,8 +93,6 @@ class GameActivity : AppCompatActivity() {
                 binding.finalAccuracyText.text = getString(R.string.final_accuracy_format, s.accuracy)
                 binding.gameOverLayout.visibility = android.view.View.VISIBLE
             }
-            GameUiState.Loading -> Unit
-            is GameUiState.Error -> Unit
         }
     }
 

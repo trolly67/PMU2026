@@ -7,8 +7,6 @@ import org.koin.dsl.module
 val viewModelModule = module {
     viewModel { params ->
         GameViewModel(
-            savedState = get(),
-            playerRepo = get(),
             settingsRepo = get(),
             sessionRepo = get(),
             goldRepo = get(),
