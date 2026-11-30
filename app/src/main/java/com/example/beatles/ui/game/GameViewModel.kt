@@ -170,9 +170,9 @@ class GameViewModel(
         _state.value = GameUiState.GameOver(score, hits, misses, accuracy)
 
         val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt()
-        val difficulty = settingsRepo.snapshot().presetIndex
+        val settings = settingsRepo.snapshot()
         viewModelScope.launch {
-            sessionRepo.save(playerId, score, hits, misses, durationSec, difficulty)
+            sessionRepo.saveRound(playerId, score, hits, misses, durationSec, settings)
         }
     }
 

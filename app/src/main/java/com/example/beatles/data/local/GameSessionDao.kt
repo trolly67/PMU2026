@@ -11,6 +11,12 @@ interface GameSessionDao {
     suspend fun insert(session: GameSessionEntity): Long
 
     @Query(
+        "SELECT * FROM game_sessions WHERE playerId = :playerId " +
+                "ORDER BY finishedAtEpochMillis DESC LIMIT :limit"
+    )
+    suspend fun getRecentByPlayer(playerId: Long, limit: Int): List<GameSessionEntity>
+
+    @Query(
         "SELECT p.name AS playerName, gs.score, gs.difficulty, " +
                 "gs.hits, gs.misses " +
                 "FROM game_sessions gs JOIN players p ON gs.playerId = p.id " +
