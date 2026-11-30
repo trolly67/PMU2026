@@ -85,6 +85,7 @@ class GameActivity : AppCompatActivity() {
                 binding.scoreText.text = getString(R.string.score_format, s.score)
                 binding.timerText.text = getString(R.string.timer_format, s.timeLeftSec)
                 binding.gameOverLayout.visibility = android.view.View.GONE
+                binding.gameView.updateState(vm.bugs.value, vm.bonus.value, false)
             }
             is GameUiState.GameOver -> {
                 binding.finalScoreText.text = getString(R.string.final_score_format, s.score)
@@ -92,6 +93,7 @@ class GameActivity : AppCompatActivity() {
                 binding.finalMissesText.text = getString(R.string.final_misses_format, s.misses)
                 binding.finalAccuracyText.text = getString(R.string.final_accuracy_format, s.accuracy)
                 binding.gameOverLayout.visibility = android.view.View.VISIBLE
+                binding.gameView.updateState(vm.bugs.value, vm.bonus.value, true)
             }
         }
     }

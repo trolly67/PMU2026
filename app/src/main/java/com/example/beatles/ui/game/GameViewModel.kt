@@ -110,9 +110,9 @@ class GameViewModel(
         roundStartMs = System.currentTimeMillis()
         sessionSaved = false
         wasTiltActive = false
+        _state.value = GameUiState.Playing(0, 0, 0, (durationMs / 1000).toInt())
         _bugs.value = next.snapshotBugs()
         _bonus.value = null
-        _state.value = GameUiState.Playing(0, 0, 0, (durationMs / 1000).toInt())
     }
 
     private fun startTicking() {
