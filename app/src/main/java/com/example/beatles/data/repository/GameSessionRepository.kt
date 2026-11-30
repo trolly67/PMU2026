@@ -66,14 +66,15 @@ class GameSessionRepository(private val dao: GameSessionDao) {
 
     suspend fun resolveAdaptiveDifficulty(
         playerId: Long,
+        currentLevel: AdaptiveDifficultyLevel? = null,
         limit: Int = GameStatsCollector.DEFAULT_WINDOW
     ): AdaptiveDifficultyLevel {
         val rounds = getRecentRoundStats(playerId, limit)
         val stats = GameStatsCollector.aggregate(rounds, limit)
-        val current = AdaptiveDifficultyLevel.fromPresetIndex(
+        val baseline = currentLevel ?: AdaptiveDifficultyLevel.fromPresetIndex(
             rounds.firstOrNull()?.difficultyPreset ?: AdaptiveDifficultyLevel.NORMAL.presetIndex
         )
-        return AdaptiveDifficultyResolver.resolve(stats, current)
+        return AdaptiveDifficultyResolver.resolve(stats, baseline)
     }
 
     fun observeAll(): Flow<List<RecordRow>> = dao.observeAllRecords()

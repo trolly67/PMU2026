@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.beatles.data.repository.GameSessionRepository
 import com.example.beatles.data.repository.GameSettingsRepository
 import com.example.beatles.data.repository.GoldRateRepository
+import com.example.beatles.domain.AdaptiveDifficultyLevel
 import com.example.beatles.domain.Bonus
 import com.example.beatles.domain.Bug
 import com.example.beatles.domain.EngineConfig
@@ -37,6 +38,11 @@ class GameViewModel(
     private val _bonus = MutableStateFlow<Bonus?>(null)
     val bonus: StateFlow<Bonus?> = _bonus.asStateFlow()
 
+    private val _adaptiveLevel = MutableStateFlow(
+        AdaptiveDifficultyLevel.fromPresetIndex(settingsRepo.snapshot().presetIndex)
+    )
+    val adaptiveLevel: StateFlow<AdaptiveDifficultyLevel> = _adaptiveLevel.asStateFlow()
+
     private val _bonusActivated = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _bonusEnded = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val bonusActivated: SharedFlow<Unit> = _bonusActivated.asSharedFlow()
@@ -52,6 +58,9 @@ class GameViewModel(
     init {
         viewModelScope.launch {
             goldRepo.observeRate().collect { goldPrice = it?.priceRubPerGram }
+        }
+        viewModelScope.launch {
+            refreshAdaptiveLevel(useStoredBaseline = true)
         }
         startRound()
     }
@@ -173,7 +182,24 @@ class GameViewModel(
         val settings = settingsRepo.snapshot()
         viewModelScope.launch {
             sessionRepo.saveRound(playerId, score, hits, misses, durationSec, settings)
+            refreshAdaptiveLevel(useStoredBaseline = false)
         }
+    }
+
+    private suspend fun refreshAdaptiveLevel(useStoredBaseline: Boolean) {
+        if (playerId <= 0) {
+            _adaptiveLevel.value =
+                AdaptiveDifficultyLevel.fromPresetIndex(settingsRepo.snapshot().presetIndex)
+            return
+        }
+        val performance = sessionRepo.getPlayerPerformance(playerId)
+        if (performance.roundsAnalyzed == 0) {
+            _adaptiveLevel.value =
+                AdaptiveDifficultyLevel.fromPresetIndex(settingsRepo.snapshot().presetIndex)
+            return
+        }
+        val current = if (useStoredBaseline) null else _adaptiveLevel.value
+        _adaptiveLevel.value = sessionRepo.resolveAdaptiveDifficulty(playerId, current)
     }
 
     private fun stopTiltSound() {
