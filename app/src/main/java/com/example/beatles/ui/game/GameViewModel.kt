@@ -6,6 +6,7 @@ import com.example.beatles.data.repository.GameSessionRepository
 import com.example.beatles.data.repository.GameSettingsRepository
 import com.example.beatles.data.repository.GoldRateRepository
 import com.example.beatles.domain.AdaptiveDifficultyLevel
+import com.example.beatles.domain.AdaptiveDifficultyParams
 import com.example.beatles.domain.Bonus
 import com.example.beatles.domain.Bug
 import com.example.beatles.domain.EngineConfig
@@ -54,6 +55,8 @@ class GameViewModel(
     private var goldPrice: BigDecimal? = null
     private var roundStartMs = 0L
     private var sessionSaved = false
+    private var roundAdaptiveLevel: AdaptiveDifficultyLevel = _adaptiveLevel.value
+    private var roundSpeed: Int = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
 
     init {
         viewModelScope.launch {
@@ -106,10 +109,12 @@ class GameViewModel(
 
     private fun startRound() {
         val settings = settingsRepo.snapshot()
+        roundAdaptiveLevel = _adaptiveLevel.value
+        roundSpeed = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
         val durationMs = settings.roundDurationMin * 60_000L
         val next = GameEngine(
             EngineConfig(
-                baseSpeed = 0.05f * settings.speed,
+                baseSpeed = 0.05f * roundSpeed,
                 maxBugs = settings.maxBugs,
                 bonusIntervalMs = settings.bonusIntervalSec * 1000L
             )
@@ -179,7 +184,10 @@ class GameViewModel(
         _state.value = GameUiState.GameOver(score, hits, misses, accuracy)
 
         val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt()
-        val settings = settingsRepo.snapshot()
+        val settings = settingsRepo.snapshot().copy(
+            speed = roundSpeed,
+            presetIndex = roundAdaptiveLevel.presetIndex
+        )
         viewModelScope.launch {
             sessionRepo.saveRound(playerId, score, hits, misses, durationSec, settings)
             refreshAdaptiveLevel(useStoredBaseline = false)
