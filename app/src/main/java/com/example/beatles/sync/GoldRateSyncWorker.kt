@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.work.*
 import com.example.beatles.domain.GoldRateError
 import com.example.beatles.domain.GoldRateResult
-import com.example.beatles.repository.GoldRateRepositoryProvider
+import com.example.beatles.data.repository.GoldRateRepository
+import org.koin.core.context.GlobalContext
 import com.example.beatles.widget.GoldRateWidgetUpdater
 import java.util.concurrent.TimeUnit
 
@@ -14,7 +15,7 @@ class GoldRateSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val repo = GoldRateRepositoryProvider.get(applicationContext)
+        val repo = GlobalContext.get().get<GoldRateRepository>()
         return when (val r = repo.refresh()) {
             is GoldRateResult.Success -> {
                 GoldRateWidgetUpdater.updateAll(applicationContext)

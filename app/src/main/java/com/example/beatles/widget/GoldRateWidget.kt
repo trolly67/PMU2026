@@ -26,7 +26,8 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.beatles.R
 import com.example.beatles.domain.GoldRate
-import com.example.beatles.repository.GoldRateRepositoryProvider
+import com.example.beatles.data.repository.GoldRateRepository
+import org.koin.core.context.GlobalContext
 import java.time.format.DateTimeFormatter
 
 private val DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy")
@@ -36,7 +37,7 @@ class GoldRateWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val rate = try {
-            GoldRateRepositoryProvider.get(context).getLastKnown()
+            GlobalContext.get().get<GoldRateRepository>().getLastKnown()
         } catch (e: Exception) {
             null
         }
