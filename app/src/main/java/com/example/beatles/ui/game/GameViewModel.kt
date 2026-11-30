@@ -9,9 +9,11 @@ import com.example.beatles.domain.AdaptiveDifficultyLevel
 import com.example.beatles.domain.AdaptiveDifficultyParams
 import com.example.beatles.domain.Bonus
 import com.example.beatles.domain.Bug
+import com.example.beatles.domain.DifficultyPreset
 import com.example.beatles.domain.EngineConfig
 import com.example.beatles.domain.GameEngine
 import com.example.beatles.domain.GameUiState
+import com.example.beatles.domain.SettingsSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,6 +53,7 @@ class GameViewModel(
 
     private var engine: GameEngine? = null
     private var tickJob: Job? = null
+    private var adaptiveRefreshJob: Job? = null
     private var wasTiltActive = false
     private var goldPrice: BigDecimal? = null
     private var roundStartMs = 0L
@@ -67,8 +70,9 @@ class GameViewModel(
         }
         viewModelScope.launch {
             refreshAdaptiveLevel(useStoredBaseline = true)
+            startRound()
+            startTicking()
         }
-        startRound()
     }
 
     fun onScreenVisible() {
@@ -106,16 +110,17 @@ class GameViewModel(
     fun restart() {
         tickJob?.cancel()
         stopTiltSound()
-        startRound()
-        startTicking()
+        viewModelScope.launch {
+            adaptiveRefreshJob?.join()
+            startRound()
+            startTicking()
+        }
     }
 
     private fun startRound() {
         val settings = settingsRepo.snapshot()
         roundAdaptiveLevel = _adaptiveLevel.value
-        roundSpeed = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
-        roundMaxBugs = AdaptiveDifficultyParams.maxBugs(roundAdaptiveLevel)
-        roundBonusIntervalSec = AdaptiveDifficultyParams.bonusIntervalSec(roundAdaptiveLevel)
+        applyRoundParams(settings)
         val durationMs = settings.roundDurationMin * 60_000L
         val next = GameEngine(
             EngineConfig(
@@ -132,6 +137,18 @@ class GameViewModel(
         _state.value = GameUiState.Playing(0, 0, 0, (durationMs / 1000).toInt())
         _bugs.value = next.snapshotBugs()
         _bonus.value = null
+    }
+
+    private fun applyRoundParams(settings: SettingsSnapshot) {
+        if (settings.presetIndex == DifficultyPreset.CUSTOM.ordinal) {
+            roundSpeed = settings.speed.coerceIn(1, 5)
+            roundMaxBugs = settings.maxBugs.coerceIn(3, 20)
+            roundBonusIntervalSec = settings.bonusIntervalSec.coerceIn(8, 30)
+        } else {
+            roundSpeed = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
+            roundMaxBugs = AdaptiveDifficultyParams.maxBugs(roundAdaptiveLevel)
+            roundBonusIntervalSec = AdaptiveDifficultyParams.bonusIntervalSec(roundAdaptiveLevel)
+        }
     }
 
     private fun startTicking() {
@@ -195,7 +212,7 @@ class GameViewModel(
             bonusIntervalSec = roundBonusIntervalSec,
             presetIndex = roundAdaptiveLevel.presetIndex
         )
-        viewModelScope.launch {
+        adaptiveRefreshJob = viewModelScope.launch {
             sessionRepo.saveRound(playerId, score, hits, misses, durationSec, settings)
             refreshAdaptiveLevel(useStoredBaseline = false)
         }
