@@ -57,6 +57,7 @@ class GameViewModel(
     private var sessionSaved = false
     private var roundAdaptiveLevel: AdaptiveDifficultyLevel = _adaptiveLevel.value
     private var roundSpeed: Int = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
+    private var roundMaxBugs: Int = AdaptiveDifficultyParams.maxBugs(roundAdaptiveLevel)
 
     init {
         viewModelScope.launch {
@@ -111,11 +112,12 @@ class GameViewModel(
         val settings = settingsRepo.snapshot()
         roundAdaptiveLevel = _adaptiveLevel.value
         roundSpeed = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
+        roundMaxBugs = AdaptiveDifficultyParams.maxBugs(roundAdaptiveLevel)
         val durationMs = settings.roundDurationMin * 60_000L
         val next = GameEngine(
             EngineConfig(
                 baseSpeed = 0.05f * roundSpeed,
-                maxBugs = settings.maxBugs,
+                maxBugs = roundMaxBugs,
                 bonusIntervalMs = settings.bonusIntervalSec * 1000L
             )
         )
@@ -186,6 +188,7 @@ class GameViewModel(
         val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt()
         val settings = settingsRepo.snapshot().copy(
             speed = roundSpeed,
+            maxBugs = roundMaxBugs,
             presetIndex = roundAdaptiveLevel.presetIndex
         )
         viewModelScope.launch {
