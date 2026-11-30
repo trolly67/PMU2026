@@ -3,6 +3,8 @@ package com.example.beatles.data.repository
 import com.example.beatles.data.local.GameSessionDao
 import com.example.beatles.data.local.GameSessionEntity
 import com.example.beatles.data.local.RecordRow
+import com.example.beatles.domain.AdaptiveDifficultyLevel
+import com.example.beatles.domain.AdaptiveDifficultyResolver
 import com.example.beatles.domain.GameStatsCollector
 import com.example.beatles.domain.PlayerPerformanceStats
 import com.example.beatles.domain.RoundStats
@@ -60,6 +62,18 @@ class GameSessionRepository(private val dao: GameSessionDao) {
         limit: Int = GameStatsCollector.DEFAULT_WINDOW
     ): PlayerPerformanceStats {
         return GameStatsCollector.aggregate(getRecentRoundStats(playerId, limit), limit)
+    }
+
+    suspend fun resolveAdaptiveDifficulty(
+        playerId: Long,
+        limit: Int = GameStatsCollector.DEFAULT_WINDOW
+    ): AdaptiveDifficultyLevel {
+        val rounds = getRecentRoundStats(playerId, limit)
+        val stats = GameStatsCollector.aggregate(rounds, limit)
+        val current = AdaptiveDifficultyLevel.fromPresetIndex(
+            rounds.firstOrNull()?.difficultyPreset ?: AdaptiveDifficultyLevel.NORMAL.presetIndex
+        )
+        return AdaptiveDifficultyResolver.resolve(stats, current)
     }
 
     fun observeAll(): Flow<List<RecordRow>> = dao.observeAllRecords()
