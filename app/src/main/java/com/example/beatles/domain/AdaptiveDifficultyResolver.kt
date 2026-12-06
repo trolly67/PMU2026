@@ -13,13 +13,15 @@ object AdaptiveDifficultyResolver {
     }
 
     private fun performanceDirection(stats: PlayerPerformanceStats): Int {
+        val scorePerMin = stats.averageScorePerMinute.coerceAtLeast(0f)
+        val hitsPerMin = stats.averageHitsPerMinute.coerceAtLeast(0f)
         val strong = stats.averageAccuracy >= RAISE_ACCURACY &&
-            stats.averageHitsPerMinute >= RAISE_HITS_PER_MIN &&
-            stats.averageScorePerMinute >= RAISE_SCORE_PER_MIN
+            hitsPerMin >= RAISE_HITS_PER_MIN &&
+            scorePerMin >= RAISE_SCORE_PER_MIN
 
         val weak = stats.averageAccuracy <= LOWER_ACCURACY ||
-            stats.averageHitsPerMinute <= LOWER_HITS_PER_MIN ||
-            stats.averageScorePerMinute <= LOWER_SCORE_PER_MIN
+            hitsPerMin <= LOWER_HITS_PER_MIN ||
+            scorePerMin <= LOWER_SCORE_PER_MIN
 
         return when {
             strong && !weak -> 1

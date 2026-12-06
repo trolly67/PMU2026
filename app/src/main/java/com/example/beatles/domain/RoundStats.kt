@@ -17,7 +17,7 @@ data class RoundStats(
         get() = if (totalTouches > 0) hits.toFloat() / totalTouches else 0f
 
     val scorePerMinute: Float
-        get() = if (durationSeconds > 0) score * 60f / durationSeconds else 0f
+        get() = if (durationSeconds > 0) score.coerceAtLeast(0) * 60f / durationSeconds else 0f
 
     val hitsPerMinute: Float
         get() = if (durationSeconds > 0) hits * 60f / durationSeconds else 0f

@@ -9,10 +9,16 @@ import android.widget.ArrayAdapter
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import com.example.beatles.R
+import com.example.beatles.data.repository.GameSessionRepository
 import com.example.beatles.data.repository.GameSettingsRepository
 import com.example.beatles.databinding.FragmentSettingsBinding
+import com.example.beatles.domain.AdaptiveDifficultyParams
 import com.example.beatles.domain.DifficultyPreset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
 class SettingsFragment : Fragment() {
@@ -21,6 +27,7 @@ class SettingsFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val settingsRepo: GameSettingsRepository by inject()
+    private val sessionRepo: GameSessionRepository by inject()
     private var isUpdatingUi = false
 
     override fun onCreateView(
@@ -45,20 +52,73 @@ class SettingsFragment : Fragment() {
                     settingsRepo.setPreset(position)
                 }
                 isUpdatingUi = true
+                if (position == DifficultyPreset.ADAPTIVE.ordinal) {
+                    settingsRepo.applyAdaptiveLevel(settingsRepo.adaptiveLevel)
+                }
                 updateSeekBarsFromSettings()
-                toggleSeekBarsEnabled(position == 5)
+                updateAdaptiveStatus(position == DifficultyPreset.ADAPTIVE.ordinal)
+                toggleSeekBarsEnabled(position == DifficultyPreset.CUSTOM.ordinal)
                 isUpdatingUi = false
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
         setupSeekBars()
+        refreshUiFromSettings()
+    }
 
+    override fun onResume() {
+        super.onResume()
+        refreshUiFromSettings()
+    }
+
+    private fun refreshUiFromSettings() {
         isUpdatingUi = true
-        binding.settingsPresetSpinner.setSelection(settingsRepo.snapshot().presetIndex)
+        val s = settingsRepo.snapshot()
+        binding.settingsPresetSpinner.setSelection(s.presetIndex)
         updateSeekBarsFromSettings()
-        toggleSeekBarsEnabled(settingsRepo.snapshot().presetIndex == 5)
+        updateAdaptiveStatus(s.presetIndex == DifficultyPreset.ADAPTIVE.ordinal)
+        toggleSeekBarsEnabled(s.presetIndex == DifficultyPreset.CUSTOM.ordinal)
         isUpdatingUi = false
+    }
+
+    private fun updateAdaptiveStatus(show: Boolean) {
+        if (!show) {
+            binding.adaptiveStatusText.visibility = View.GONE
+            return
+        }
+        binding.adaptiveStatusText.visibility = View.VISIBLE
+
+        val level = settingsRepo.adaptiveLevel
+        val levelLabel = DifficultyPreset.fromIndex(level.presetIndex).label
+        val speed = AdaptiveDifficultyParams.speed(level)
+        val maxBugs = AdaptiveDifficultyParams.maxBugs(level)
+        val bonus = AdaptiveDifficultyParams.bonusIntervalSec(level)
+        val playerId = settingsRepo.currentPlayerId
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val roundsText = if (playerId > 0) {
+                val perf = withContext(Dispatchers.IO) {
+                    sessionRepo.getPlayerPerformance(playerId)
+                }
+                if (perf.roundsAnalyzed == 0) {
+                    "кол-во партий: нет данных"
+                } else {
+                    "кол-во партий: ${perf.roundsAnalyzed}, точность ${(perf.averageAccuracy * 100).toInt()}%"
+                }
+            } else {
+                "игрок не выбран"
+            }
+            if (!isAdded) return@launch
+            binding.adaptiveStatusText.text = getString(
+                R.string.settings_adaptive_status,
+                levelLabel,
+                speed,
+                maxBugs,
+                bonus,
+                roundsText
+            )
+        }
     }
 
     private fun updateSeekBarsFromSettings() {

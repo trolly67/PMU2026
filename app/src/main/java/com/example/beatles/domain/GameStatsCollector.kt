@@ -9,7 +9,7 @@ object GameStatsCollector {
         durationSeconds: Int,
         settings: SettingsSnapshot
     ): RoundStats = RoundStats(
-        score = score,
+        score = score.coerceAtLeast(0),
         hits = hits,
         misses = misses,
         durationSeconds = durationSeconds.coerceAtLeast(0),

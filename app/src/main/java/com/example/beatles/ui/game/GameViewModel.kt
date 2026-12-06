@@ -41,9 +41,7 @@ class GameViewModel(
     private val _bonus = MutableStateFlow<Bonus?>(null)
     val bonus: StateFlow<Bonus?> = _bonus.asStateFlow()
 
-    private val _adaptiveLevel = MutableStateFlow(
-        AdaptiveDifficultyLevel.fromPresetIndex(settingsRepo.snapshot().presetIndex)
-    )
+    private val _adaptiveLevel = MutableStateFlow(settingsRepo.adaptiveLevel)
     val adaptiveLevel: StateFlow<AdaptiveDifficultyLevel> = _adaptiveLevel.asStateFlow()
 
     private val _bonusActivated = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -111,7 +109,10 @@ class GameViewModel(
         tickJob?.cancel()
         stopTiltSound()
         viewModelScope.launch {
-            adaptiveRefreshJob?.join()
+            try {
+                adaptiveRefreshJob?.join()
+            } catch (_: Exception) {
+            }
             startRound()
             startTicking()
         }
@@ -140,14 +141,23 @@ class GameViewModel(
     }
 
     private fun applyRoundParams(settings: SettingsSnapshot) {
-        if (settings.presetIndex == DifficultyPreset.CUSTOM.ordinal) {
-            roundSpeed = settings.speed.coerceIn(1, 5)
-            roundMaxBugs = settings.maxBugs.coerceIn(3, 20)
-            roundBonusIntervalSec = settings.bonusIntervalSec.coerceIn(8, 30)
-        } else {
-            roundSpeed = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
-            roundMaxBugs = AdaptiveDifficultyParams.maxBugs(roundAdaptiveLevel)
-            roundBonusIntervalSec = AdaptiveDifficultyParams.bonusIntervalSec(roundAdaptiveLevel)
+        val preset = DifficultyPreset.fromIndex(settings.presetIndex)
+        when (preset) {
+            DifficultyPreset.CUSTOM -> {
+                roundSpeed = settings.speed.coerceIn(1, 5)
+                roundMaxBugs = settings.maxBugs.coerceIn(3, 20)
+                roundBonusIntervalSec = settings.bonusIntervalSec.coerceIn(8, 30)
+            }
+            DifficultyPreset.ADAPTIVE -> {
+                roundSpeed = AdaptiveDifficultyParams.speed(roundAdaptiveLevel)
+                roundMaxBugs = AdaptiveDifficultyParams.maxBugs(roundAdaptiveLevel)
+                roundBonusIntervalSec = AdaptiveDifficultyParams.bonusIntervalSec(roundAdaptiveLevel)
+            }
+            else -> {
+                roundSpeed = preset.speed.coerceIn(1, 5)
+                roundMaxBugs = preset.maxBugs.coerceIn(3, 20)
+                roundBonusIntervalSec = settings.bonusIntervalSec.coerceIn(8, 30)
+            }
         }
     }
 
@@ -203,35 +213,54 @@ class GameViewModel(
         tickJob?.cancel()
         val total = hits + misses
         val accuracy = if (total > 0) hits * 100 / total else 0
-        _state.value = GameUiState.GameOver(score, hits, misses, accuracy)
-
-        val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt()
+        val storedScore = score.coerceAtLeast(0)
+        val durationSec = ((System.currentTimeMillis() - roundStartMs) / 1000).toInt().coerceAtLeast(0)
+        val presetIndex = settingsRepo.snapshot().presetIndex
+        val difficultyToStore = if (presetIndex == DifficultyPreset.ADAPTIVE.ordinal) {
+            roundAdaptiveLevel.presetIndex
+        } else {
+            presetIndex
+        }
         val settings = settingsRepo.snapshot().copy(
             speed = roundSpeed,
             maxBugs = roundMaxBugs,
             bonusIntervalSec = roundBonusIntervalSec,
-            presetIndex = roundAdaptiveLevel.presetIndex
+            presetIndex = difficultyToStore
         )
+        val saveJob = sessionRepo.enqueueSave(
+            playerId, storedScore, hits, misses, durationSec, settings
+        )
+        _state.value = GameUiState.GameOver(storedScore, hits, misses, accuracy)
         adaptiveRefreshJob = viewModelScope.launch {
-            sessionRepo.saveRound(playerId, score, hits, misses, durationSec, settings)
-            refreshAdaptiveLevel(useStoredBaseline = false)
+            try {
+                saveJob.join()
+                refreshAdaptiveLevel(useStoredBaseline = false)
+            } catch (_: Exception) {
+            }
         }
     }
 
     private suspend fun refreshAdaptiveLevel(useStoredBaseline: Boolean) {
         if (playerId <= 0) {
-            _adaptiveLevel.value =
-                AdaptiveDifficultyLevel.fromPresetIndex(settingsRepo.snapshot().presetIndex)
+            val fallback = settingsRepo.adaptiveLevel
+            _adaptiveLevel.value = fallback
             return
         }
         val performance = sessionRepo.getPlayerPerformance(playerId)
         if (performance.roundsAnalyzed == 0) {
-            _adaptiveLevel.value =
-                AdaptiveDifficultyLevel.fromPresetIndex(settingsRepo.snapshot().presetIndex)
+            val fallback = settingsRepo.adaptiveLevel
+            _adaptiveLevel.value = fallback
             return
         }
         val current = if (useStoredBaseline) null else _adaptiveLevel.value
-        _adaptiveLevel.value = sessionRepo.resolveAdaptiveDifficulty(playerId, current)
+        val next = sessionRepo.resolveAdaptiveDifficulty(playerId, current)
+        _adaptiveLevel.value = next
+        val settings = settingsRepo.snapshot()
+        if (settings.presetIndex == DifficultyPreset.ADAPTIVE.ordinal) {
+            settingsRepo.applyAdaptiveLevel(next)
+        } else {
+            settingsRepo.adaptiveLevel = next
+        }
     }
 
     private fun stopTiltSound() {

@@ -9,9 +9,17 @@ import com.example.beatles.domain.GameStatsCollector
 import com.example.beatles.domain.PlayerPerformanceStats
 import com.example.beatles.domain.RoundStats
 import com.example.beatles.domain.SettingsSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
-class GameSessionRepository(private val dao: GameSessionDao) {
+class GameSessionRepository(
+    private val dao: GameSessionDao,
+    private val saveScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+) {
 
     suspend fun save(playerId: Long, round: RoundStats) {
         if (playerId <= 0) return
@@ -47,6 +55,17 @@ class GameSessionRepository(private val dao: GameSessionDao) {
             settings = settings
         )
         save(playerId, round)
+    }
+
+    fun enqueueSave(
+        playerId: Long,
+        score: Int,
+        hits: Int,
+        misses: Int,
+        durationSec: Int,
+        settings: SettingsSnapshot
+    ): Job = saveScope.launch {
+        saveRound(playerId, score, hits, misses, durationSec, settings)
     }
 
     suspend fun getRecentRoundStats(

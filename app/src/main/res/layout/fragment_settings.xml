@@ -20,7 +20,17 @@
             android:id="@+id/settingsPresetSpinner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp" />
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/adaptiveStatusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_adaptive_status_default"
+            android:textSize="14sp"
+            android:textColor="#555555"
+            android:layout_marginBottom="16dp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/speedLabel"

@@ -49,7 +49,7 @@ class GameEngine(
 
     fun start(timeLeftMs: Long, score: Int = 0, hits: Int = 0, misses: Int = 0) {
         this.timeLeftMs = timeLeftMs
-        this.score = score
+        this.score = score.coerceAtLeast(0)
         this.hits = hits
         this.misses = misses
         bugs.clear()
@@ -102,7 +102,7 @@ class GameEngine(
         ) {
             bonus = null
             bonusElapsedMs = 0L
-            score += BONUS_SCORE
+            addScore(BONUS_SCORE)
             return true
         }
 
@@ -112,17 +112,22 @@ class GameEngine(
         }
         if (hitBug != null) {
             bugs.remove(hitBug)
-            score += if (hitBug.isGolden) {
+            val gained = if (hitBug.isGolden) {
                 goldenBugTimerMs = 0L
                 goldScore(goldPrice())
             } else hitBug.scoreValue
+            addScore(gained)
             hits++
             if (bugs.size < config.maxBugs) spawnBug()
         } else {
-            score -= 5
+            addScore(-MISS_PENALTY)
             misses++
         }
         return false
+    }
+
+    private fun addScore(delta: Int) {
+        score = (score + delta).coerceAtLeast(0)
     }
 
     fun snapshotBugs(): List<Bug> = bugs.toList()
@@ -223,6 +228,7 @@ class GameEngine(
         private const val BONUS_LIFETIME_MS = 5_000L
         private const val BONUS_SIZE = 0.12f
         private const val BONUS_SCORE = 100
+        private const val MISS_PENALTY = 5
         private const val GOLDEN_BUG_INTERVAL_MS = 20_000L
         private const val GOLDEN_BUG_SIZE = 0.10f
 
