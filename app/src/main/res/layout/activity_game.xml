@@ -89,6 +89,16 @@
             android:textColor="#FFFFFF"
             android:layout_marginBottom="32dp" />
 
+        <TextView
+            android:id="@+id/adaptiveFeedbackText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:textColor="#CCCCCC"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/restartButton"
             android:layout_width="wrap_content"

@@ -14,7 +14,6 @@ import com.example.beatles.R
 import com.example.beatles.data.repository.GameSessionRepository
 import com.example.beatles.data.repository.GameSettingsRepository
 import com.example.beatles.databinding.FragmentSettingsBinding
-import com.example.beatles.domain.AdaptiveDifficultyParams
 import com.example.beatles.domain.DifficultyPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +52,7 @@ class SettingsFragment : Fragment() {
                 }
                 isUpdatingUi = true
                 if (position == DifficultyPreset.ADAPTIVE.ordinal) {
-                    settingsRepo.applyAdaptiveLevel(settingsRepo.adaptiveLevel)
+                    settingsRepo.applyAdaptiveParams(settingsRepo.adaptiveParams)
                 }
                 updateSeekBarsFromSettings()
                 updateAdaptiveStatus(position == DifficultyPreset.ADAPTIVE.ordinal)
@@ -88,36 +87,19 @@ class SettingsFragment : Fragment() {
             return
         }
         binding.adaptiveStatusText.visibility = View.VISIBLE
-
-        val level = settingsRepo.adaptiveLevel
-        val levelLabel = DifficultyPreset.fromIndex(level.presetIndex).label
-        val speed = AdaptiveDifficultyParams.speed(level)
-        val maxBugs = AdaptiveDifficultyParams.maxBugs(level)
-        val bonus = AdaptiveDifficultyParams.bonusIntervalSec(level)
+        val p = settingsRepo.adaptiveParams
         val playerId = settingsRepo.currentPlayerId
-
         viewLifecycleOwner.lifecycleScope.launch {
-            val roundsText = if (playerId > 0) {
+            val extra = if (playerId > 0) {
                 val perf = withContext(Dispatchers.IO) {
                     sessionRepo.getPlayerPerformance(playerId)
                 }
-                if (perf.roundsAnalyzed == 0) {
-                    "кол-во партий: нет данных"
-                } else {
-                    "кол-во партий: ${perf.roundsAnalyzed}, точность ${(perf.averageAccuracy * 100).toInt()}%"
-                }
-            } else {
-                "игрок не выбран"
-            }
+                if (perf.roundsAnalyzed == 0) "кол-во партий: нет данных"
+                else "кол-во партий: ${perf.roundsAnalyzed}, точность ${(perf.averageAccuracy * 100).toInt()}%"
+            } else "игрок не выбран"
             if (!isAdded) return@launch
-            binding.adaptiveStatusText.text = getString(
-                R.string.settings_adaptive_status,
-                levelLabel,
-                speed,
-                maxBugs,
-                bonus,
-                roundsText
-            )
+            binding.adaptiveStatusText.text =
+                "Параметры: скорость ${p.speedDisplay()}, жуков ${p.maxBugs}, бонус ${p.bonusIntervalSec}с\n$extra"
         }
     }
 

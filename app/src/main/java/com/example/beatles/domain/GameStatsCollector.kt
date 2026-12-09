@@ -13,7 +13,7 @@ object GameStatsCollector {
         hits = hits,
         misses = misses,
         durationSeconds = durationSeconds.coerceAtLeast(0),
-        speed = settings.speed,
+        speed = settings.speed.toFloat(),
         maxBugs = settings.maxBugs,
         bonusIntervalSec = settings.bonusIntervalSec,
         difficultyPreset = settings.presetIndex

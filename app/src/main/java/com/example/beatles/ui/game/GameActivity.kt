@@ -2,6 +2,7 @@ package com.example.beatles.ui.game
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.PopupMenu
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -68,6 +69,27 @@ class GameActivity : AppCompatActivity() {
                     }
                 }
                 launch {
+                    vm.adaptiveFeedback.collect { fb ->
+                        if (fb == null) {
+                            binding.adaptiveFeedbackText.visibility = View.GONE
+                        } else {
+                            binding.adaptiveFeedbackText.visibility = View.VISIBLE
+                            binding.adaptiveFeedbackText.text = getString(
+                                R.string.adaptive_feedback_format,
+                                fb.accuracyPercent,
+                                fb.scorePerMin,
+                                fb.weightedScorePerMin,
+                                fb.speedText,
+                                fb.speedArrow,
+                                fb.maxBugs,
+                                fb.bugsArrow,
+                                fb.bonusIntervalSec,
+                                fb.bonusArrow
+                            )
+                        }
+                    }
+                }
+                launch {
                     vm.onScreenVisible()
                     try {
                         awaitCancellation()
@@ -84,7 +106,7 @@ class GameActivity : AppCompatActivity() {
             is GameUiState.Playing -> {
                 binding.scoreText.text = getString(R.string.score_format, s.score)
                 binding.timerText.text = getString(R.string.timer_format, s.timeLeftSec)
-                binding.gameOverLayout.visibility = android.view.View.GONE
+                binding.gameOverLayout.visibility = View.GONE
                 binding.gameView.updateState(vm.bugs.value, vm.bonus.value, false)
             }
             is GameUiState.GameOver -> {
@@ -92,13 +114,13 @@ class GameActivity : AppCompatActivity() {
                 binding.finalHitsText.text = getString(R.string.final_hits_format, s.hits)
                 binding.finalMissesText.text = getString(R.string.final_misses_format, s.misses)
                 binding.finalAccuracyText.text = getString(R.string.final_accuracy_format, s.accuracy)
-                binding.gameOverLayout.visibility = android.view.View.VISIBLE
+                binding.gameOverLayout.visibility = View.VISIBLE
                 binding.gameView.updateState(vm.bugs.value, vm.bonus.value, true)
             }
         }
     }
 
-    private fun showMenu(view: android.view.View) {
+    private fun showMenu(view: View) {
         val popup = PopupMenu(this, view)
         popup.menuInflater.inflate(R.menu.game_menu, popup.menu)
         popup.setOnMenuItemClickListener { item ->

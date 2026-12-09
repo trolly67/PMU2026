@@ -29,7 +29,7 @@ data class GameSessionEntity(
     val misses: Int,
     val durationSeconds: Int,
     val difficulty: Int,
-    val speed: Int = 0,
+    val speed: Float = 0f,
     val maxBugs: Int = 0,
     val bonusIntervalSec: Int = 0,
     val finishedAtEpochMillis: Long

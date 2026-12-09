@@ -50,5 +50,5 @@
     <string name="profile_title">Мой профиль</string>
     <string name="result_format">Игрок: %1$s\nПол: %2$s\nКурс: %3$d\nДата рождения: %4$s\nЗнак зодиака: %5$s</string>
     <string name="settings_adaptive_status_default">Адаптивный уровень: —</string>
-    <string name="settings_adaptive_status">Адаптивный уровень: %1$s (скорость %2$d, жуков %3$d, бонус %4$dс)\n%5$s</string>
+    <string name="adaptive_feedback_format">Точность %1$d%%  •  очки/мин %2$d  •  взвеш. очки/мин %3$d\nСкорость %4$s%5$s   жуки %6$d%7$s   бонус %8$dс%9$s</string>    <string name="settings_adaptive_status">Адаптивный уровень: %1$s (скорость %2$d, жуков %3$d, бонус %4$dс)\n%5$s</string>
 </resources>

@@ -5,7 +5,7 @@ data class RoundStats(
     val hits: Int,
     val misses: Int,
     val durationSeconds: Int,
-    val speed: Int,
+    val speed: Float,
     val maxBugs: Int,
     val bonusIntervalSec: Int,
     val difficultyPreset: Int

@@ -1,10 +1,10 @@
 package com.example.beatles.data.repository
 
 import android.content.Context
-import com.example.beatles.domain.AdaptiveDifficultyLevel
-import com.example.beatles.domain.AdaptiveDifficultyParams
+import com.example.beatles.domain.AdaptiveParams
 import com.example.beatles.domain.DifficultyPreset
 import com.example.beatles.domain.SettingsSnapshot
+import kotlin.math.roundToInt
 
 class GameSettingsRepository(private val context: Context) {
 
@@ -24,8 +24,7 @@ class GameSettingsRepository(private val context: Context) {
         p.putInt(KEY_PRESET, index)
         val preset = DifficultyPreset.fromIndex(index)
         when (preset) {
-            DifficultyPreset.CUSTOM, DifficultyPreset.ADAPTIVE -> {
-            }
+            DifficultyPreset.CUSTOM, DifficultyPreset.ADAPTIVE -> Unit
             else -> {
                 p.putInt(KEY_SPEED, preset.speed)
                 p.putInt(KEY_MAX_BUGS, preset.maxBugs)
@@ -40,28 +39,44 @@ class GameSettingsRepository(private val context: Context) {
     fun setBonusInterval(v: Int) = put(KEY_BONUS, v)
     fun setRoundDuration(v: Int) = put(KEY_DURATION, v)
 
-    var adaptiveLevel: AdaptiveDifficultyLevel
+    var adaptiveParams: AdaptiveParams
         get() {
-            val idx = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getInt(KEY_ADAPTIVE_LEVEL, AdaptiveDifficultyLevel.NORMAL.presetIndex)
-            return AdaptiveDifficultyLevel.fromPresetIndex(idx)
+            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val speed = try {
+                p.getFloat(KEY_ADAPTIVE_SPEED, AdaptiveParams.DEFAULT_SPEED)
+            } catch (_: ClassCastException) {
+                p.getInt(KEY_ADAPTIVE_SPEED, AdaptiveParams.DEFAULT_SPEED.toInt()).toFloat()
+            }
+            return AdaptiveParams(
+                speed = speed,
+                maxBugs = try {
+                    p.getInt(KEY_ADAPTIVE_MAX_BUGS, AdaptiveParams.DEFAULT_MAX_BUGS)
+                } catch (_: ClassCastException) {
+                    AdaptiveParams.DEFAULT_MAX_BUGS
+                },
+                bonusIntervalSec = try {
+                    p.getInt(KEY_ADAPTIVE_BONUS, AdaptiveParams.DEFAULT_BONUS)
+                } catch (_: ClassCastException) {
+                    AdaptiveParams.DEFAULT_BONUS
+                }
+            ).clamped()
         }
         set(value) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putInt(KEY_ADAPTIVE_LEVEL, value.presetIndex)
+            val v = value.clamped()
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putFloat(KEY_ADAPTIVE_SPEED, v.speed)
+                .putInt(KEY_ADAPTIVE_MAX_BUGS, v.maxBugs)
+                .putInt(KEY_ADAPTIVE_BONUS, v.bonusIntervalSec)
                 .apply()
         }
 
-    fun applyAdaptiveLevel(level: AdaptiveDifficultyLevel) {
-        val speed = AdaptiveDifficultyParams.speed(level)
-        val maxBugs = AdaptiveDifficultyParams.maxBugs(level)
-        val bonus = AdaptiveDifficultyParams.bonusIntervalSec(level)
+    fun applyAdaptiveParams(params: AdaptiveParams) {
+        val v = params.clamped()
+        adaptiveParams = v
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        p.putInt(KEY_ADAPTIVE_LEVEL, level.presetIndex)
-        p.putInt(KEY_SPEED, speed)
-        p.putInt(KEY_MAX_BUGS, maxBugs)
-        p.putInt(KEY_BONUS, bonus)
+        p.putInt(KEY_SPEED, v.speed.roundToInt().coerceIn(1, 5))
+        p.putInt(KEY_MAX_BUGS, v.maxBugs)
+        p.putInt(KEY_BONUS, v.bonusIntervalSec)
         p.apply()
     }
 
@@ -81,7 +96,9 @@ class GameSettingsRepository(private val context: Context) {
         const val KEY_DURATION = "round_duration"
         const val KEY_PRESET = "preset_index"
         const val KEY_PLAYER_ID = "current_player_id"
-        const val KEY_ADAPTIVE_LEVEL = "adaptive_level"
+        const val KEY_ADAPTIVE_SPEED = "adaptive_speed"
+        const val KEY_ADAPTIVE_MAX_BUGS = "adaptive_max_bugs"
+        const val KEY_ADAPTIVE_BONUS = "adaptive_bonus"
         const val DEFAULT_PRESET = 1
         const val DEFAULT_SPEED = 2
         const val DEFAULT_MAX_BUGS = 5
