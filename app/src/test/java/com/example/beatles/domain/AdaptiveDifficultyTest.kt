@@ -7,138 +7,177 @@ import org.junit.Test
 class AdaptiveDifficultyTest {
 
     @Test
-    fun strongResultsRaiseDifficultyByOneStep() {
-        val stats = performance(
-            rounds = 3,
-            accuracy = 0.85f,
-            scorePerMin = 180f,
-            hitsPerMin = 25f
-        )
+    fun singleStrongRoundDoesHalfRaise() {
+        val current = AdaptiveParams(speed = 2f, maxBugs = 5, bonusIntervalSec = 15)
+        val rounds = listOf(strongRound(speed = 2f, maxBugs = 5))
 
-        val next = AdaptiveDifficultyResolver.resolve(stats, AdaptiveDifficultyLevel.NORMAL)
+        val next = AdaptiveDifficultyResolver.resolve(current, rounds)
 
-        assertEquals(AdaptiveDifficultyLevel.HARD, next)
+        assertEquals(2.5f, next.speed, 0.01f)
+        assertEquals(5, next.maxBugs)
+        assertEquals(16, next.bonusIntervalSec)
     }
 
     @Test
-    fun weakResultsLowerDifficultyByOneStep() {
-        val stats = performance(
-            rounds = 3,
-            accuracy = 0.30f,
-            scorePerMin = 10f,
-            hitsPerMin = 3f
+    fun twoStableStrongRoundsDoFullRaise() {
+        val current = AdaptiveParams(speed = 2f, maxBugs = 5, bonusIntervalSec = 15)
+        val rounds = listOf(
+            strongRound(speed = 2f, maxBugs = 5),
+            strongRound(speed = 2f, maxBugs = 5)
         )
 
-        val next = AdaptiveDifficultyResolver.resolve(stats, AdaptiveDifficultyLevel.HARD)
+        val next = AdaptiveDifficultyResolver.resolve(current, rounds)
 
-        assertEquals(AdaptiveDifficultyLevel.NORMAL, next)
+        assertEquals(3f, next.speed, 0.01f)
+        assertEquals(6, next.maxBugs)
+        assertEquals(17, next.bonusIntervalSec)
     }
 
     @Test
-    fun insufficientRoundsKeepCurrentLevel() {
-        val stats = performance(
-            rounds = 1,
-            accuracy = 0.95f,
-            scorePerMin = 200f,
-            hitsPerMin = 30f
-        )
+    fun singleWeakRoundDoesHalfLower() {
+        val current = AdaptiveParams(speed = 3f, maxBugs = 8, bonusIntervalSec = 18)
+        val rounds = listOf(weakRound(speed = 3f, maxBugs = 8))
 
-        val next = AdaptiveDifficultyResolver.resolve(stats, AdaptiveDifficultyLevel.EASY)
+        val next = AdaptiveDifficultyResolver.resolve(current, rounds)
 
-        assertEquals(AdaptiveDifficultyLevel.EASY, next)
+        assertEquals(2.5f, next.speed, 0.01f)
+        assertEquals(8, next.maxBugs)
+        assertEquals(17, next.bonusIntervalSec)
     }
 
     @Test
-    fun difficultyDoesNotJumpBeyondBounds() {
-        val strong = performance(
-            rounds = 5,
-            accuracy = 0.95f,
-            scorePerMin = 250f,
-            hitsPerMin = 40f
-        )
-        val weak = performance(
-            rounds = 5,
-            accuracy = 0.10f,
-            scorePerMin = 0f,
-            hitsPerMin = 0f
+    fun twoStableWeakRoundsDoFullLower() {
+        val current = AdaptiveParams(speed = 3f, maxBugs = 8, bonusIntervalSec = 18)
+        val rounds = listOf(
+            weakRound(speed = 3f, maxBugs = 8),
+            weakRound(speed = 3f, maxBugs = 8)
         )
 
-        assertEquals(
-            AdaptiveDifficultyLevel.HARDCORE,
-            AdaptiveDifficultyResolver.resolve(strong, AdaptiveDifficultyLevel.HARDCORE)
-        )
-        assertEquals(
-            AdaptiveDifficultyLevel.EASY,
-            AdaptiveDifficultyResolver.resolve(weak, AdaptiveDifficultyLevel.EASY)
-        )
+        val next = AdaptiveDifficultyResolver.resolve(current, rounds)
+
+        assertEquals(2f, next.speed, 0.01f)
+        assertEquals(7, next.maxBugs)
+        assertEquals(16, next.bonusIntervalSec)
     }
 
     @Test
-    fun adaptedParamsScaleWithLevelAndStayWithinBounds() {
-        val easySpeed = AdaptiveDifficultyParams.speed(AdaptiveDifficultyLevel.EASY)
-        val hardcoreSpeed = AdaptiveDifficultyParams.speed(AdaptiveDifficultyLevel.HARDCORE)
-        val easyBugs = AdaptiveDifficultyParams.maxBugs(AdaptiveDifficultyLevel.EASY)
-        val hardcoreBugs = AdaptiveDifficultyParams.maxBugs(AdaptiveDifficultyLevel.HARDCORE)
-        val easyBonus = AdaptiveDifficultyParams.bonusIntervalSec(AdaptiveDifficultyLevel.EASY)
-        val hardcoreBonus = AdaptiveDifficultyParams.bonusIntervalSec(AdaptiveDifficultyLevel.HARDCORE)
+    fun paramsStayWithinBounds() {
+        val atMax = AdaptiveParams(
+            speed = AdaptiveParams.MAX_SPEED,
+            maxBugs = AdaptiveParams.MAX_MAX_BUGS,
+            bonusIntervalSec = AdaptiveParams.MAX_BONUS
+        )
+        val strong = listOf(
+            strongRound(speed = AdaptiveParams.MAX_SPEED, maxBugs = AdaptiveParams.MAX_MAX_BUGS),
+            strongRound(speed = AdaptiveParams.MAX_SPEED, maxBugs = AdaptiveParams.MAX_MAX_BUGS)
+        )
+        val raised = AdaptiveDifficultyResolver.resolve(atMax, strong)
+        assertEquals(AdaptiveParams.MAX_SPEED, raised.speed, 0.01f)
+        assertEquals(AdaptiveParams.MAX_MAX_BUGS, raised.maxBugs)
+        assertEquals(AdaptiveParams.MAX_BONUS, raised.bonusIntervalSec)
 
-        assertTrue(easySpeed < hardcoreSpeed)
-        assertTrue(easyBugs < hardcoreBugs)
-        assertTrue(easyBonus < hardcoreBonus)
-
-        AdaptiveDifficultyLevel.entries.forEach { level ->
-            val speed = AdaptiveDifficultyParams.speed(level)
-            val maxBugs = AdaptiveDifficultyParams.maxBugs(level)
-            val bonus = AdaptiveDifficultyParams.bonusIntervalSec(level)
-            assertTrue(speed in 1..5)
-            assertTrue(maxBugs in 3..20)
-            assertTrue(bonus in 8..30)
-        }
+        val atMin = AdaptiveParams(
+            speed = AdaptiveParams.MIN_SPEED,
+            maxBugs = AdaptiveParams.MIN_MAX_BUGS,
+            bonusIntervalSec = AdaptiveParams.MIN_BONUS
+        )
+        val weak = listOf(
+            weakRound(speed = AdaptiveParams.MIN_SPEED, maxBugs = AdaptiveParams.MIN_MAX_BUGS),
+            weakRound(speed = AdaptiveParams.MIN_SPEED, maxBugs = AdaptiveParams.MIN_MAX_BUGS)
+        )
+        val lowered = AdaptiveDifficultyResolver.resolve(atMin, weak)
+        assertEquals(AdaptiveParams.MIN_SPEED, lowered.speed, 0.01f)
+        assertEquals(AdaptiveParams.MIN_MAX_BUGS, lowered.maxBugs)
+        assertEquals(AdaptiveParams.MIN_BONUS, lowered.bonusIntervalSec)
     }
 
     @Test
-    fun collectorAggregateFeedsResolverForMixedWindow() {
+    fun emptyHistoryKeepsCurrent() {
+        val current = AdaptiveParams(speed = 2.5f, maxBugs = 7, bonusIntervalSec = 14)
+        val next = AdaptiveDifficultyResolver.resolve(current, emptyList())
+        assertEquals(current, next)
+    }
+
+    @Test
+    fun weightedScoreGrowsWithDifficulty() {
+        val easy = round(score = 100, hits = 20, misses = 5, duration = 60, speed = 1f, maxBugs = 3)
+        val hard = round(score = 100, hits = 20, misses = 5, duration = 60, speed = 4f, maxBugs = 12)
+
+        val wEasy = AdaptiveDifficultyResolver.weightedScorePerMinute(easy)
+        val wHard = AdaptiveDifficultyResolver.weightedScorePerMinute(hard)
+
+        assertTrue(wHard > wEasy)
+        assertEquals(100f, easy.scorePerMinute, 0.01f)
+        assertTrue(wEasy >= 100f)
+    }
+
+    @Test
+    fun collectorAggregateFeedsWindowSize() {
         val settings = SettingsSnapshot(
-            presetIndex = AdaptiveDifficultyLevel.NORMAL.presetIndex,
+            presetIndex = DifficultyPreset.ADAPTIVE.ordinal,
             speed = 2,
             maxBugs = 5,
             bonusIntervalSec = 15,
             roundDurationMin = 3
         )
-        val strong = GameStatsCollector.createRoundStats(
-            score = 300,
-            hits = 40,
-            misses = 5,
-            durationSeconds = 60,
-            settings = settings
-        )
-        val alsoStrong = GameStatsCollector.createRoundStats(
-            score = 280,
-            hits = 38,
-            misses = 6,
-            durationSeconds = 60,
-            settings = settings
-        )
-        val stats = GameStatsCollector.aggregate(listOf(strong, alsoStrong))
-
-        val next = AdaptiveDifficultyResolver.resolve(stats, AdaptiveDifficultyLevel.NORMAL)
+        val a = GameStatsCollector.createRoundStats(300, 40, 5, 60, settings)
+        val b = GameStatsCollector.createRoundStats(280, 38, 6, 60, settings)
+        val stats = GameStatsCollector.aggregate(listOf(a, b))
 
         assertEquals(2, stats.roundsAnalyzed)
-        assertEquals(AdaptiveDifficultyLevel.HARD, next)
+        assertTrue(stats.averageAccuracy > 0.8f)
+        assertTrue(stats.averageScorePerMinute > 250f)
     }
 
-    private fun performance(
-        rounds: Int,
-        accuracy: Float,
-        scorePerMin: Float,
-        hitsPerMin: Float
-    ) = PlayerPerformanceStats(
-        roundsAnalyzed = rounds,
-        averageAccuracy = accuracy,
-        averageScorePerMinute = scorePerMin,
-        averageHitsPerMinute = hitsPerMin,
-        averageSpeed = 2f,
-        averageMaxBugs = 5f,
-        averageBonusIntervalSec = 15f
+    @Test
+    fun speedDisplayFormatsHalfSteps() {
+        assertEquals("2", AdaptiveParams(speed = 2f).speedDisplay())
+        assertEquals("2.5", AdaptiveParams(speed = 2.5f).speedDisplay())
+    }
+
+    @Test
+    fun directionArrowsReflectChanges() {
+        val before = AdaptiveParams(2f, 5, 15)
+        val after = AdaptiveParams(2.5f, 6, 15)
+        val (s, b, bonus) = after.directionArrows(before)
+        assertEquals("↑", s)
+        assertEquals("↑", b)
+        assertEquals("=", bonus)
+    }
+
+    private fun strongRound(speed: Float, maxBugs: Int) = round(
+        score = 300,
+        hits = 40,
+        misses = 5,
+        duration = 60,
+        speed = speed,
+        maxBugs = maxBugs
+    )
+
+    private fun weakRound(speed: Float, maxBugs: Int) = round(
+        score = 20,
+        hits = 5,
+        misses = 20,
+        duration = 60,
+        speed = speed,
+        maxBugs = maxBugs
+    )
+
+    private fun round(
+        score: Int,
+        hits: Int,
+        misses: Int,
+        duration: Int,
+        speed: Float,
+        maxBugs: Int
+    ) = RoundStats(
+        score = score,
+        hits = hits,
+        misses = misses,
+        durationSeconds = duration,
+        speed = speed,
+        maxBugs = maxBugs,
+        bonusIntervalSec = 15,
+        difficultyPreset = DifficultyPreset.ADAPTIVE.ordinal
     )
 }
