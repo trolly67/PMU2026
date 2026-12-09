@@ -6,6 +6,13 @@ object AdaptiveDifficultyResolver {
         if (recentRounds.isEmpty()) return current.clamped()
 
         val last = recentRounds.first()
+        if (last.accuracyRatio <= 0.20f) {
+            return current.copy(
+                speed = current.speed - HALF_SPEED_STEP,
+                maxBugs = current.maxBugs - 1,
+                bonusIntervalSec = current.bonusIntervalSec - HALF_BONUS_STEP
+            ).clamped()
+        }
         val accuracy = last.accuracyRatio
         val weightedScorePerMin = weightedScorePerMinute(last)
 

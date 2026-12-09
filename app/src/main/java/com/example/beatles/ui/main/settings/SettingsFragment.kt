@@ -91,11 +91,14 @@ class SettingsFragment : Fragment() {
         val playerId = settingsRepo.currentPlayerId
         viewLifecycleOwner.lifecycleScope.launch {
             val extra = if (playerId > 0) {
-                val perf = withContext(Dispatchers.IO) {
-                    sessionRepo.getPlayerPerformance(playerId)
+                val rounds = withContext(Dispatchers.IO) {
+                    sessionRepo.getRecentRoundStats(playerId)
                 }
-                if (perf.roundsAnalyzed == 0) "кол-во партий: нет данных"
-                else "кол-во партий: ${perf.roundsAnalyzed}, точность ${(perf.averageAccuracy * 100).toInt()}%"
+                if (rounds.isEmpty()) "кол-во партий: нет данных"
+                else {
+                    val avgAcc = rounds.map { it.accuracyRatio }.average().toFloat()
+                    "кол-во партий: ${rounds.size}, точность ${(avgAcc * 100).toInt()}%"
+                }
             } else "игрок не выбран"
             if (!isAdded) return@launch
             binding.adaptiveStatusText.text =
